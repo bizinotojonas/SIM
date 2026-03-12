@@ -1,27 +1,37 @@
-async function updateData(){
+async function atualizarUmidade()
+{
+    try
+    {
+        const response = await fetch("/humidity");
+        const data = await response.json();
 
-    const response = await fetch("/api/data");
-    const data = await response.json();
-
-    document.getElementById("humidity").innerText = data.humidity.toFixed(1);
-    document.getElementById("n").innerText = data.n.toFixed(1);
-    document.getElementById("p").innerText = data.p.toFixed(1);
-    document.getElementById("k").innerText = data.k.toFixed(1);
-
+        document.getElementById("umidity").innerText =
+        data.humidity + " %";
+    }
+    catch(error)
+    {
+        console.log("Erro ao obter umidade");
+    }
 }
 
-async function pump(state){
+async function regar()
+{
+    try
+    {
+        await fetch("/water", {
+            method: "POST"
+        });
 
-    await fetch("/api/pump",{
-        method:"POST",
-        headers:{
-            "Content-Type":"application/json"
-        },
-        body:JSON.stringify({
-            state:state
-        })
-    });
-
+        console.log("Pulso de irrigação enviado");
+    }
+    catch(error)
+    {
+        console.log("Erro ao enviar comando");
+    }
 }
 
-setInterval(updateData,2000);
+// atualiza a cada 2 segundos
+setInterval(atualizarUmidade, 2000);
+
+// primeira leitura
+atualizarUmidade();

@@ -1,21 +1,16 @@
 #include <arduino.h>
 #include <LiquidCrystal_I2C.h>
-#include <SPI.h>
-#include <PubSubClient.h>
 #include<sMQTTBroker.h>
 #include <WiFi.h>
-#include <MQTT.h>
-//ip esp 192.168.15.42
+//ip esp 10.204.35.87
 //MQTT Broker
 
 const char* ssid = "Jonas";
 const char* password = "99843512jo";
 
-MyBroker broker;
-
 
 //MQTT Receptor
-
+void mqttreceive(const char* payload, uint32_t length);
 class MyBroker : public sMQTTBroker {
 
 public:
@@ -42,8 +37,9 @@ public:
   }
 };
 
+MyBroker broker;
+
 #define PUMP 14
-#define UmiD 13
 #define UmiA 32
 #define col 16
 #define lin 2
@@ -53,23 +49,20 @@ LiquidCrystal_I2C
 lcd(ende,col,lin);
 
 //declaração de funções
-void pumpcontroldigital();
 void pumpcontrolanalog();
 void displaywrite();
 void umiread();
-void RNPKG();
 void mqttsend();
 void mqttreceive(const char* payload, uint32_t length);
 void pumpcontrol();
 
-float n, p, k, umidityanalog, refumi;
-bool umidity, pumporder;
+float umidityanalog, refumi;
+bool pumporder, pumporderbrowser;
 int lastSend = 0;
 void setup() {
   lcd.init();
   lcd.backlight();
   lcd.clear();
-  pinMode(UmiD, INPUT);
   pinMode(UmiA, INPUT);
   pinMode(PUMP, OUTPUT);
 
@@ -94,65 +87,47 @@ void setup() {
 }
 
 void loop() {
+  broker.update();
+
   umiread();
-  displaywrite();
+
   pumpcontrolanalog();
-  if (millis() - lastSend > 5000) {
+
+  pumpcontrol();
+
+  displaywrite();
+
+  if (millis() - lastSend > 5000)
+  {
     mqttsend();
     lastSend = millis();
   }
-  pumpcontrol();
-  broker.update();
-  RNPKG();
 }
-
 
 // put function definitions here:
 
 void displaywrite()
 {
-  // escrever no diplay lcd
-  lcd.setCursor(0, 0);
-  lcd.print("N:");
-  lcd.setCursor(0, 1);
-  lcd.print("P:");
-  lcd.setCursor(8, 1);
-  lcd.print("K:");
-  delay(750);
+  lcd.clear();
+  lcd.setCursor(0,0);
+  lcd.print("Umidade: ");
+  lcd.print(refumi);
+  delay(3000);
 }
 void umiread()
 {
-  // leitura dos sensores
-  umidity = digitalRead(UmiD);
   umidityanalog = analogRead(UmiA);
-  refumi = map(umidityanalog, 0, 4095, 0, 1000)/10;
-
+  refumi = map(umidityanalog,0,4095,0,1000)/10.0;
 }
 void pumpcontrol()
 {
-  digitalWrite (PUMP, pumporder);
+  digitalWrite (PUMP, pumporder || pumporderbrowser);
 }
-void RNPKG()
-{
-  n = float(random(0, 100));
-  p = float(random(0, 100));
-  k = float(random(0, 100));
-  delay(1000);
-}
-void pumpcontroldigital()
-{
-  if (umidity == LOW)
-  {
-    pumporder = HIGH;
-  }
-  else
-  {
-    pumporder = LOW;
-  }
-}
+
+
 void pumpcontrolanalog()
 {
-  if (refumi < 30)
+  if (refumi < 40)
   {
     pumporder = HIGH;
   }
@@ -162,36 +137,28 @@ void pumpcontrolanalog()
   }
 }
 void mqttsend(){
-  //send data to web
+
   char msg[20];
 
-  // Umidade
-  sprintf(msg, "%.2f", refumi);
-  broker.publish("soil/umidity", msg);
-
-  // Nitrogenio
-  sprintf(msg, "%.2f", n);
-  broker.publish("soil/n", msg);
-
-  // Fosforo
-  sprintf(msg, "%.2f", p);
-  broker.publish("soil/p", msg);
-
-  // Potassio
-  sprintf(msg, "%.2f", k);
-  broker.publish("soil/k", msg);
+  sprintf(msg,"%.2f",refumi);
+  broker.publish("soil/umidity",msg);
+  Serial.println("Dados enviados MQTT");
+  Serial.print("MQTT enviado: ");
+  Serial.println(refumi);
 }
+
 void mqttreceive(const char* payload, uint32_t length){
   //receive data from web
   if (length == 1)
   {
     if (payload[0] == '1')
     {
-      pumporder = HIGH;
+      pumporderbrowser = HIGH;
+      pumpcontrol();
     }
     else if (payload[0] == '0')
     {
-      pumporder = LOW;
+      pumporderbrowser = LOW;
     }
   }
 }
